@@ -1,0 +1,1121 @@
+# =============================================================================
+# Cashflo NLP-SQL Semantic Layer
+# B2B Accounts Payable Automation Platform
+# =============================================================================
+
+version: "1.0"
+database: cashflo_sample.db
+dialect: sqlite
+
+# =============================================================================
+# TABLES
+# =============================================================================
+tables:
+
+  companies:
+    description: "Buyer companies using the Cashflo AP platform. Currently 2 companies: Cashflo Technologies (Mumbai, Maharashtra, state_code=27) and Cashflo Financial Services (Bangalore, Karnataka, state_code=29)."
+    synonyms: [company, buyer, organisation, organization, entity, firm, business]
+    primary_key: id
+    row_count_approx: 2
+    columns:
+      id:
+        description: "Unique company identifier"
+        type: integer
+      name:
+        description: "Full legal company name"
+        type: text
+        synonyms: [company name, firm name]
+      gstin:
+        description: "GST Identification Number (15-character tax ID)"
+        type: text
+        synonyms: [GST number, GSTIN, tax ID]
+      pan:
+        description: "Permanent Account Number (10-character income tax ID)"
+        type: text
+        synonyms: [PAN number, pan card]
+      state_code:
+        description: "State code for GST purposes. '27'=Maharashtra (Mumbai), '29'=Karnataka (Bangalore)"
+        type: text
+        synonyms: [state, location code]
+      city:
+        description: "City where the company is located"
+        type: text
+        synonyms: [location, place]
+      is_buyer:
+        description: "Flag indicating if this is a buyer company (1=yes). All current companies are buyers."
+        type: integer
+    relationships:
+      - to_table: departments
+        join_on: "companies.id = departments.company_id"
+        type: one_to_many
+      - to_table: purchase_orders
+        join_on: "companies.id = purchase_orders.company_id"
+        type: one_to_many
+      - to_table: invoices
+        join_on: "companies.id = invoices.company_id"
+        type: one_to_many
+
+  departments:
+    description: "Internal departments within buyer companies. Includes Engineering, Operations, Marketing, HR. Each has an annual budget and a department head."
+    synonyms: [department, dept, team, division, cost center, group]
+    primary_key: id
+    row_count_approx: 5
+    columns:
+      id:
+        description: "Unique department identifier"
+        type: integer
+      company_id:
+        description: "Which company this department belongs to"
+        type: integer
+        fk: companies.id
+      name:
+        description: "Department name (Engineering, Operations, Marketing, HR)"
+        type: text
+        synonyms: [department name, dept name, team name]
+      head_name:
+        description: "Name of the department head / HOD"
+        type: text
+        synonyms: [HOD, head, manager, department manager, dept head]
+      head_email:
+        description: "Email address of the department head"
+        type: text
+        synonyms: [HOD email, head email]
+      budget_annual:
+        description: "Annual budget allocated to the department in INR"
+        type: decimal
+        synonyms: [budget, annual budget, yearly budget, dept budget]
+    relationships:
+      - to_table: companies
+        join_on: "departments.company_id = companies.id"
+        type: many_to_one
+      - to_table: purchase_orders
+        join_on: "departments.id = purchase_orders.department_id"
+        type: one_to_many
+
+  vendors:
+    description: "External vendors / suppliers who raise invoices. 15 vendors with payment terms of 15/30/45/60 days. Vendors with is_watchlist=1 are flagged for risk (NovaChem Supplies id=7, MegaTrade Exports id=12). Rating A=best, D=worst."
+    synonyms: [vendor, supplier, seller, partner, service provider, contractor, party]
+    primary_key: id
+    row_count_approx: 15
+    columns:
+      id:
+        description: "Unique vendor identifier"
+        type: integer
+      name:
+        description: "Vendor company name"
+        type: text
+        synonyms: [vendor name, supplier name]
+      gstin:
+        description: "Vendor's GST Identification Number"
+        type: text
+        synonyms: [GST number, GSTIN]
+      pan:
+        description: "Vendor's Permanent Account Number"
+        type: text
+      state_code:
+        description: "Vendor's state code for GST (determines intra/inter-state tax)"
+        type: text
+        synonyms: [state, vendor state]
+      city:
+        description: "Vendor's city"
+        type: text
+      payment_terms_days:
+        description: "Number of days the vendor expects payment within (15, 30, 45, or 60 days)"
+        type: integer
+        synonyms: [payment terms, credit period, payment days, due days, net days]
+      is_watchlist:
+        description: "Risk flag: 1=vendor is on watchlist/flagged for issues, 0=clean vendor"
+        type: integer
+        synonyms: [watchlist, flagged, risky, blocked, blacklisted, risk flag]
+      rating:
+        description: "Vendor performance rating: A=Excellent, B=Good, C=Average, D=Poor"
+        type: text
+        synonyms: [vendor rating, score, grade, performance, quality rating]
+        value_map:
+          "A": "Excellent/top rated"
+          "B": "Good"
+          "C": "Average"
+          "D": "Poor/low rated"
+      onboarded_date:
+        description: "Date when the vendor was onboarded onto the platform"
+        type: date
+        synonyms: [onboarding date, registration date, join date]
+    relationships:
+      - to_table: purchase_orders
+        join_on: "vendors.id = purchase_orders.vendor_id"
+        type: one_to_many
+      - to_table: invoices
+        join_on: "vendors.id = invoices.vendor_id"
+        type: one_to_many
+      - to_table: grns
+        join_on: "vendors.id = grns.vendor_id"
+        type: one_to_many
+
+  products:
+    description: "Products and services that can be purchased. Categories include IT Services, Hardware, Stationery, Facility, Consulting, Logistics, Chemicals."
+    synonyms: [product, item, service, material, goods, commodity, sku, line item]
+    primary_key: id
+    row_count_approx: 12
+    columns:
+      id:
+        description: "Unique product identifier"
+        type: integer
+      code:
+        description: "Product code (e.g., SRV-001 for services, HW-001 for hardware)"
+        type: text
+        synonyms: [product code, item code, sku, article code]
+      name:
+        description: "Product or service name"
+        type: text
+        synonyms: [product name, item name, service name, description]
+      category:
+        description: "Product category: IT Services, Hardware, Stationery, Facility, Consulting, Logistics, Chemicals"
+        type: text
+        synonyms: [product type, item type, category, type, class, segment]
+      hsn_code:
+        description: "Harmonized System Nomenclature code for GST classification"
+        type: text
+        synonyms: [HSN, HSN code, tax code]
+      unit:
+        description: "Unit of measurement: NOS=Numbers, MOS=Months, PKT=Packet, DAY=Day"
+        type: text
+        synonyms: [unit, UOM, measure, unit of measure]
+      standard_rate:
+        description: "Standard/catalog price per unit in INR"
+        type: decimal
+        synonyms: [price, rate, unit price, standard price, catalog price, MRP]
+    relationships:
+      - to_table: po_line_items
+        join_on: "products.id = po_line_items.product_id"
+        type: one_to_many
+      - to_table: invoice_line_items
+        join_on: "products.id = invoice_line_items.product_id"
+        type: one_to_many
+      - to_table: grn_line_items
+        join_on: "products.id = grn_line_items.product_id"
+        type: one_to_many
+
+  purchase_orders:
+    description: "Purchase Orders raised by buyer companies to vendors for products/services. 80 POs with statuses: draft, approved, partially_received, received, closed, cancelled."
+    synonyms: [PO, purchase order, order, procurement, requisition, PR]
+    primary_key: id
+    row_count_approx: 80
+    columns:
+      id:
+        description: "Unique purchase order identifier"
+        type: integer
+      po_number:
+        description: "Human-readable PO reference number (e.g., PO-2025-001)"
+        type: text
+        synonyms: [PO number, PO reference, order number, order ref]
+      company_id:
+        description: "Buying company that raised this PO"
+        type: integer
+        fk: companies.id
+      vendor_id:
+        description: "Vendor this PO is raised for"
+        type: integer
+        fk: vendors.id
+      department_id:
+        description: "Department that initiated/owns this PO"
+        type: integer
+        fk: departments.id
+      po_date:
+        description: "Date the purchase order was created"
+        type: date
+        synonyms: [order date, PO date, raised date, creation date]
+      total_amount:
+        description: "Total value of the purchase order in INR"
+        type: decimal
+        synonyms: [PO value, order value, order amount, PO amount]
+      status:
+        description: "PO lifecycle status: draft, approved, partially_received, received, closed, cancelled"
+        type: text
+        synonyms: [PO status, order status, state]
+        value_map:
+          "draft": "created but not yet approved"
+          "approved": "approved for procurement"
+          "partially_received": "some goods/services received"
+          "received": "fully received"
+          "closed": "completed and closed"
+          "cancelled": "cancelled/void"
+      approved_by:
+        description: "Name of person who approved the PO"
+        type: text
+        synonyms: [approver, approved by, authorised by]
+      created_at:
+        description: "Timestamp when PO record was created in the system"
+        type: timestamp
+    relationships:
+      - to_table: companies
+        join_on: "purchase_orders.company_id = companies.id"
+        type: many_to_one
+      - to_table: vendors
+        join_on: "purchase_orders.vendor_id = vendors.id"
+        type: many_to_one
+      - to_table: departments
+        join_on: "purchase_orders.department_id = departments.id"
+        type: many_to_one
+      - to_table: po_line_items
+        join_on: "purchase_orders.id = po_line_items.po_id"
+        type: one_to_many
+      - to_table: grns
+        join_on: "purchase_orders.id = grns.po_id"
+        type: one_to_many
+      - to_table: invoices
+        join_on: "purchase_orders.id = invoices.po_id"
+        type: one_to_many
+
+  po_line_items:
+    description: "Individual line items within a purchase order, each referencing a specific product at a negotiated rate. 218 line items across all POs."
+    synonyms: [PO line, order line, line item, PO item, order item]
+    primary_key: id
+    row_count_approx: 218
+    columns:
+      id:
+        description: "Unique line item identifier"
+        type: integer
+      po_id:
+        description: "Purchase order this line belongs to"
+        type: integer
+        fk: purchase_orders.id
+      product_id:
+        description: "Product ordered in this line"
+        type: integer
+        fk: products.id
+      quantity:
+        description: "Quantity ordered"
+        type: decimal
+        synonyms: [qty, quantity ordered, ordered quantity, units]
+      unit_rate:
+        description: "Negotiated price per unit in INR"
+        type: decimal
+        synonyms: [unit price, rate, price per unit, negotiated rate]
+      total_amount:
+        description: "Total line amount = quantity × unit_rate in INR"
+        type: decimal
+        synonyms: [line total, line amount, line value]
+      tax_rate:
+        description: "GST tax rate applied (default 18%)"
+        type: decimal
+        synonyms: [GST rate, tax percent, tax %]
+    relationships:
+      - to_table: purchase_orders
+        join_on: "po_line_items.po_id = purchase_orders.id"
+        type: many_to_one
+      - to_table: products
+        join_on: "po_line_items.product_id = products.id"
+        type: many_to_one
+      - to_table: grn_line_items
+        join_on: "po_line_items.id = grn_line_items.po_line_item_id"
+        type: one_to_many
+
+  grns:
+    description: "Goods Receipt Notes — records of goods/services received against a PO. 68 GRNs with statuses: draft, confirmed, partial. A GRN must exist before an invoice can be validated (3-way match)."
+    synonyms: [GRN, goods receipt, receipt, delivery note, goods received, receipt note, delivery]
+    primary_key: id
+    row_count_approx: 68
+    columns:
+      id:
+        description: "Unique GRN identifier"
+        type: integer
+      grn_number:
+        description: "Human-readable GRN reference number"
+        type: text
+        synonyms: [GRN number, receipt number, delivery number]
+      po_id:
+        description: "Purchase order against which goods were received"
+        type: integer
+        fk: purchase_orders.id
+      vendor_id:
+        description: "Vendor who delivered the goods"
+        type: integer
+        fk: vendors.id
+      grn_date:
+        description: "Date goods were received"
+        type: date
+        synonyms: [receipt date, delivery date, received date]
+      received_by:
+        description: "Name of person who received the goods"
+        type: text
+        synonyms: [received by, accepted by]
+      status:
+        description: "GRN status: draft=not yet confirmed, confirmed=accepted, partial=partially received"
+        type: text
+        synonyms: [GRN status, receipt status]
+    relationships:
+      - to_table: purchase_orders
+        join_on: "grns.po_id = purchase_orders.id"
+        type: many_to_one
+      - to_table: vendors
+        join_on: "grns.vendor_id = vendors.id"
+        type: many_to_one
+      - to_table: grn_line_items
+        join_on: "grns.id = grn_line_items.grn_id"
+        type: one_to_many
+
+  grn_line_items:
+    description: "Individual items within a GRN recording how much was received vs rejected for each product. 188 GRN line items total."
+    synonyms: [GRN line, receipt line, receipt item, delivery item]
+    primary_key: id
+    row_count_approx: 188
+    columns:
+      id:
+        description: "Unique GRN line item identifier"
+        type: integer
+      grn_id:
+        description: "GRN this line belongs to"
+        type: integer
+        fk: grns.id
+      product_id:
+        description: "Product received"
+        type: integer
+        fk: products.id
+      po_line_item_id:
+        description: "Corresponding PO line item"
+        type: integer
+        fk: po_line_items.id
+      quantity_received:
+        description: "Quantity of goods actually received and accepted"
+        type: decimal
+        synonyms: [qty received, received quantity, accepted quantity]
+      quantity_rejected:
+        description: "Quantity rejected due to quality issues (default 0)"
+        type: decimal
+        synonyms: [qty rejected, rejected quantity, returns, defective quantity]
+      remarks:
+        description: "Notes about the receipt (e.g., quality issues)"
+        type: text
+        synonyms: [notes, comments, observations]
+    relationships:
+      - to_table: grns
+        join_on: "grn_line_items.grn_id = grns.id"
+        type: many_to_one
+      - to_table: products
+        join_on: "grn_line_items.product_id = products.id"
+        type: many_to_one
+      - to_table: po_line_items
+        join_on: "grn_line_items.po_line_item_id = po_line_items.id"
+        type: many_to_one
+
+  invoices:
+    description: "Vendor invoices submitted for payment. 101 invoices with dates from 2025-04-26 to 2026-02-17. Statuses: received, validated, approved, rejected, on_hold, paid, partially_paid. Deviations capture mismatches found during 3-way match."
+    synonyms: [invoice, bill, receipt, voucher, tax invoice, vendor bill, claim]
+    primary_key: id
+    row_count_approx: 101
+    columns:
+      id:
+        description: "Unique invoice identifier"
+        type: integer
+      invoice_number:
+        description: "Vendor's invoice reference number"
+        type: text
+        synonyms: [invoice number, invoice ref, bill number]
+      vendor_id:
+        description: "Vendor who raised this invoice"
+        type: integer
+        fk: vendors.id
+      company_id:
+        description: "Buyer company receiving this invoice"
+        type: integer
+        fk: companies.id
+      po_id:
+        description: "Purchase order this invoice is against (may be NULL for non-PO invoices)"
+        type: integer
+        fk: purchase_orders.id
+      invoice_date:
+        description: "Date printed on the vendor invoice"
+        type: date
+        synonyms: [invoice date, bill date, date of invoice]
+      due_date:
+        description: "Payment due date (invoice_date + vendor payment terms)"
+        type: date
+        synonyms: [due date, payment due date, due by, expiry date, last payment date]
+      total_taxable_amount:
+        description: "Invoice subtotal before tax in INR"
+        type: decimal
+        synonyms: [subtotal, taxable amount, base amount, net amount]
+      total_tax:
+        description: "Total GST tax amount in INR (CGST + SGST for intra-state, or IGST for inter-state)"
+        type: decimal
+        synonyms: [tax, GST, tax amount, total GST]
+      grand_total:
+        description: "Final invoice amount including tax in INR (total_taxable_amount + total_tax)"
+        type: decimal
+        synonyms: [total, invoice total, invoice amount, bill amount, value, grand total]
+      currency:
+        description: "Invoice currency (default INR)"
+        type: text
+      status:
+        description: "Invoice processing status: received=just submitted, validated=3-way match done, approved=ready for payment, rejected=failed validation, on_hold=paused, paid=fully paid, partially_paid=part payment done"
+        type: text
+        synonyms: [invoice status, bill status, payment status, state]
+        value_map:
+          "received": "submitted by vendor, not yet processed"
+          "validated": "3-way match completed"
+          "approved": "approved for payment"
+          "rejected": "rejected due to issues"
+          "on_hold": "temporarily held"
+          "paid": "fully paid/settled/cleared"
+          "partially_paid": "partial payment made"
+      deviation_type:
+        description: "Type of mismatch found: Rate Mismatch, Amount Mismatch > 10%, Missing GRN, or NULL if no deviation"
+        type: text
+        synonyms: [deviation, mismatch, discrepancy, exception, issue, error type]
+      deviation_details:
+        description: "Detailed description of the deviation/mismatch found"
+        type: text
+        synonyms: [deviation details, mismatch details, issue details]
+      approved_by:
+        description: "Name of person who approved the invoice for payment"
+        type: text
+        synonyms: [approver, approved by]
+      approval_date:
+        description: "Date invoice was approved"
+        type: date
+        synonyms: [approval date, approved on, approved date]
+      created_at:
+        description: "Timestamp when invoice was entered in the system"
+        type: timestamp
+    relationships:
+      - to_table: vendors
+        join_on: "invoices.vendor_id = vendors.id"
+        type: many_to_one
+      - to_table: companies
+        join_on: "invoices.company_id = companies.id"
+        type: many_to_one
+      - to_table: purchase_orders
+        join_on: "invoices.po_id = purchase_orders.id"
+        type: many_to_one
+      - to_table: invoice_line_items
+        join_on: "invoices.id = invoice_line_items.invoice_id"
+        type: one_to_many
+      - to_table: payments
+        join_on: "invoices.id = payments.invoice_id"
+        type: one_to_many
+
+  invoice_line_items:
+    description: "Individual line items within an invoice, each for a product/service with its own tax breakdown (CGST, SGST for intra-state; IGST for inter-state). 281 line items across all invoices."
+    synonyms: [invoice line, bill line, line item, invoice item, tax line]
+    primary_key: id
+    row_count_approx: 281
+    columns:
+      id:
+        description: "Unique invoice line item identifier"
+        type: integer
+      invoice_id:
+        description: "Invoice this line belongs to"
+        type: integer
+        fk: invoices.id
+      product_id:
+        description: "Product or service billed in this line"
+        type: integer
+        fk: products.id
+      description:
+        description: "Text description of the product/service on the invoice"
+        type: text
+      hsn_code:
+        description: "HSN code for GST classification"
+        type: text
+      quantity:
+        description: "Quantity billed"
+        type: decimal
+        synonyms: [qty, quantity billed]
+      unit_rate:
+        description: "Per unit price billed by vendor in INR"
+        type: decimal
+        synonyms: [unit price, rate, price per unit]
+      total_amount:
+        description: "Line total = quantity × unit_rate in INR"
+        type: decimal
+        synonyms: [line total, line amount]
+      cgst:
+        description: "Central GST amount for intra-state transactions in INR (0 for inter-state)"
+        type: decimal
+        synonyms: [CGST, central tax, central GST]
+      sgst:
+        description: "State GST amount for intra-state transactions in INR (0 for inter-state)"
+        type: decimal
+        synonyms: [SGST, state tax, state GST]
+      igst:
+        description: "Integrated GST amount for inter-state transactions in INR (0 for intra-state)"
+        type: decimal
+        synonyms: [IGST, integrated tax, integrated GST]
+    relationships:
+      - to_table: invoices
+        join_on: "invoice_line_items.invoice_id = invoices.id"
+        type: many_to_one
+      - to_table: products
+        join_on: "invoice_line_items.product_id = products.id"
+        type: many_to_one
+
+  payments:
+    description: "Payment records for invoices. 38 payments made via NEFT, RTGS, UPI, or cheque. Each payment links to one invoice."
+    synonyms: [payment, transaction, settlement, remittance, disbursement, transfer, payout]
+    primary_key: id
+    row_count_approx: 38
+    columns:
+      id:
+        description: "Unique payment identifier"
+        type: integer
+      invoice_id:
+        description: "Invoice that was paid"
+        type: integer
+        fk: invoices.id
+      payment_date:
+        description: "Date payment was made"
+        type: date
+        synonyms: [payment date, date paid, transaction date, settlement date]
+      amount:
+        description: "Amount paid in INR"
+        type: decimal
+        synonyms: [payment amount, amount paid, disbursed amount]
+      payment_mode:
+        description: "Method of payment: NEFT, RTGS, UPI, cheque"
+        type: text
+        synonyms: [mode, payment method, payment type, transfer mode, channel]
+        value_map:
+          "NEFT": "National Electronic Funds Transfer"
+          "RTGS": "Real Time Gross Settlement (large value)"
+          "UPI": "Unified Payments Interface"
+          "cheque": "Physical cheque"
+      reference_number:
+        description: "Bank transaction reference number"
+        type: text
+        synonyms: [reference, transaction ID, UTR, cheque number, payment reference]
+      bank_account:
+        description: "Bank account number used for payment"
+        type: text
+        synonyms: [account, bank account, account number]
+    relationships:
+      - to_table: invoices
+        join_on: "payments.invoice_id = invoices.id"
+        type: many_to_one
+
+  approval_matrix:
+    description: "Approval authority matrix defining who must approve invoices/POs based on amount thresholds. 4 tiers: Auto (≤1L), Department Head (1L-10L), Finance Controller (10L-50L), CFO (>50L)."
+    synonyms: [approval matrix, approval rule, approval threshold, authorization matrix, authority matrix, DOA]
+    primary_key: id
+    row_count_approx: 4
+    columns:
+      id:
+        description: "Unique approval rule identifier"
+        type: integer
+      min_amount:
+        description: "Minimum invoice/PO amount for this approval tier in INR"
+        type: decimal
+        synonyms: [minimum, lower limit, from amount]
+      max_amount:
+        description: "Maximum invoice/PO amount for this approval tier in INR"
+        type: decimal
+        synonyms: [maximum, upper limit, to amount]
+      approver_role:
+        description: "Role required to approve: Auto, Department Head, Finance Controller, CFO"
+        type: text
+        synonyms: [role, approver role, authority, designation, level]
+      approver_name:
+        description: "Name of the approver in this role"
+        type: text
+        synonyms: [approver, approver name, authoriser]
+      approver_email:
+        description: "Email of the approver"
+        type: text
+
+# =============================================================================
+# METRICS
+# =============================================================================
+metrics:
+
+  revenue:
+    description: "Total value of fully paid invoices (settled/cleared invoices)"
+    sql: "SUM(invoices.grand_total)"
+    filter: "invoices.status = 'paid'"
+    tables: [invoices]
+    synonyms: [revenue, collections, payments received, money collected, income, total paid, cleared]
+    format: currency_inr
+
+  outstanding_amount:
+    description: "Total value of invoices that are approved/validated/on_hold/received/partially_paid — money owed but not yet paid"
+    sql: "SUM(invoices.grand_total)"
+    filter: "invoices.status IN ('approved', 'validated', 'on_hold', 'received', 'partially_paid')"
+    tables: [invoices]
+    synonyms: [outstanding, payables, AP balance, amount due, money owed, pending payment, dues, liability]
+    format: currency_inr
+
+  overdue_amount:
+    description: "Total value of unpaid invoices whose due date has passed — money past due"
+    sql: "SUM(invoices.grand_total)"
+    filter: "invoices.status NOT IN ('paid', 'rejected') AND invoices.due_date < DATE('now')"
+    tables: [invoices]
+    synonyms: [overdue, past due, late payment, delayed, aged payables, overdue invoices, past due amount]
+    format: currency_inr
+
+  total_po_value:
+    description: "Total value of all purchase orders raised"
+    sql: "SUM(purchase_orders.total_amount)"
+    filter: null
+    tables: [purchase_orders]
+    synonyms: [PO value, purchase order value, procurement spend, total orders, order value]
+    format: currency_inr
+
+  approved_po_value:
+    description: "Total value of approved purchase orders"
+    sql: "SUM(purchase_orders.total_amount)"
+    filter: "purchase_orders.status = 'approved'"
+    tables: [purchase_orders]
+    synonyms: [approved PO value, approved orders]
+    format: currency_inr
+
+  average_invoice_value:
+    description: "Average grand total of invoices"
+    sql: "AVG(invoices.grand_total)"
+    filter: null
+    tables: [invoices]
+    synonyms: [average invoice, mean invoice value, avg invoice, typical invoice size]
+    format: currency_inr
+
+  payment_amount:
+    description: "Total amount disbursed in payments"
+    sql: "SUM(payments.amount)"
+    filter: null
+    tables: [payments]
+    synonyms: [payments made, total payments, disbursements, money paid out, cash out]
+    format: currency_inr
+
+  rejection_rate:
+    description: "Percentage of invoices that were rejected"
+    sql: "ROUND(100.0 * SUM(CASE WHEN invoices.status = 'rejected' THEN 1 ELSE 0 END) / COUNT(invoices.id), 2)"
+    filter: null
+    tables: [invoices]
+    synonyms: [rejection rate, reject rate, invoice rejection, failure rate]
+    format: percentage
+
+  deviation_count:
+    description: "Number of invoices that have deviations/mismatches"
+    sql: "COUNT(invoices.id)"
+    filter: "invoices.deviation_type IS NOT NULL"
+    tables: [invoices]
+    synonyms: [deviations, mismatches, exceptions, discrepancies, flagged invoices, issues]
+    format: count
+
+  vendor_invoice_count:
+    description: "Number of invoices per vendor"
+    sql: "COUNT(invoices.id)"
+    filter: null
+    tables: [invoices, vendors]
+    synonyms: [invoices by vendor, vendor invoice count, vendor billing count]
+    format: count
+
+  quantity_rejected_total:
+    description: "Total quantity of goods rejected in GRNs"
+    sql: "SUM(grn_line_items.quantity_rejected)"
+    filter: null
+    tables: [grn_line_items]
+    synonyms: [rejected quantity, goods rejected, quality rejections, returns]
+    format: number
+
+  tax_amount_cgst:
+    description: "Total CGST (Central GST) across all invoice line items — for intra-state transactions"
+    sql: "SUM(invoice_line_items.cgst)"
+    filter: null
+    tables: [invoice_line_items]
+    synonyms: [CGST total, central GST, central tax]
+    format: currency_inr
+
+  tax_amount_igst:
+    description: "Total IGST (Integrated GST) across all invoice line items — for inter-state transactions"
+    sql: "SUM(invoice_line_items.igst)"
+    filter: null
+    tables: [invoice_line_items]
+    synonyms: [IGST total, integrated GST, inter-state tax]
+    format: currency_inr
+
+# =============================================================================
+# SYNONYMS
+# Flat mapping of business terms → technical SQL concepts
+# =============================================================================
+synonyms:
+
+  # Invoice status synonyms
+  paid: {type: filter, table: invoices, column: status, value: "paid"}
+  settled: {type: filter, table: invoices, column: status, value: "paid"}
+  cleared: {type: filter, table: invoices, column: status, value: "paid"}
+  unpaid: {type: filter, table: invoices, column: status, sql: "status NOT IN ('paid', 'rejected')"}
+  pending: {type: filter, table: invoices, column: status, sql: "status IN ('approved', 'validated', 'received', 'partially_paid', 'on_hold')"}
+  approved: {type: filter, table: invoices, column: status, value: "approved"}
+  rejected: {type: filter, table: invoices, column: status, value: "rejected"}
+  on_hold: {type: filter, table: invoices, column: status, value: "on_hold"}
+  held: {type: filter, table: invoices, column: status, value: "on_hold"}
+  partially_paid: {type: filter, table: invoices, column: status, value: "partially_paid"}
+  part_paid: {type: filter, table: invoices, column: status, value: "partially_paid"}
+
+  # Invoice concepts
+  bills: {type: table, value: invoices}
+  bill: {type: table, value: invoices}
+  invoice: {type: table, value: invoices}
+  tax_invoice: {type: table, value: invoices}
+  vendor_bill: {type: table, value: invoices}
+  payable: {type: table, value: invoices}
+  payables: {type: table, value: invoices}
+
+  # Vendor risk
+  watchlist_vendors: {type: filter, table: vendors, column: is_watchlist, value: 1}
+  flagged_vendors: {type: filter, table: vendors, column: is_watchlist, value: 1}
+  risky_vendors: {type: filter, table: vendors, column: is_watchlist, value: 1}
+  blacklisted_vendors: {type: filter, table: vendors, column: is_watchlist, value: 1}
+  safe_vendors: {type: filter, table: vendors, column: is_watchlist, value: 0}
+  clean_vendors: {type: filter, table: vendors, column: is_watchlist, value: 0}
+
+  # Vendor rating
+  top_rated: {type: filter, table: vendors, column: rating, value: "A"}
+  best_vendors: {type: filter, table: vendors, column: rating, value: "A"}
+  excellent_vendors: {type: filter, table: vendors, column: rating, value: "A"}
+  good_vendors: {type: filter, table: vendors, column: rating, value: "B"}
+  poor_vendors: {type: filter, table: vendors, column: rating, sql: "rating IN ('C', 'D')"}
+  low_rated: {type: filter, table: vendors, column: rating, sql: "rating IN ('C', 'D')"}
+
+  # PO status
+  active_po: {type: filter, table: purchase_orders, column: status, sql: "status IN ('approved', 'partially_received')"}
+  open_po: {type: filter, table: purchase_orders, column: status, sql: "status IN ('approved', 'partially_received', 'received')"}
+  cancelled_po: {type: filter, table: purchase_orders, column: status, value: "cancelled"}
+  closed_po: {type: filter, table: purchase_orders, column: status, value: "closed"}
+
+  # Overdue
+  overdue: {type: filter, table: invoices, sql: "invoices.status NOT IN ('paid', 'rejected') AND invoices.due_date < DATE('now')"}
+  past_due: {type: filter, table: invoices, sql: "invoices.status NOT IN ('paid', 'rejected') AND invoices.due_date < DATE('now')"}
+  late: {type: filter, table: invoices, sql: "invoices.status NOT IN ('paid', 'rejected') AND invoices.due_date < DATE('now')"}
+  due_today: {type: filter, table: invoices, sql: "invoices.due_date = DATE('now') AND invoices.status NOT IN ('paid', 'rejected')"}
+  due_this_week: {type: filter, table: invoices, sql: "invoices.due_date BETWEEN DATE('now') AND DATE('now', '+7 days') AND invoices.status NOT IN ('paid', 'rejected')"}
+
+  # Deviations
+  deviated: {type: filter, table: invoices, sql: "invoices.deviation_type IS NOT NULL"}
+  mismatched: {type: filter, table: invoices, sql: "invoices.deviation_type IS NOT NULL"}
+  rate_mismatch: {type: filter, table: invoices, column: deviation_type, value: "Rate Mismatch"}
+  amount_mismatch: {type: filter, table: invoices, column: deviation_type, value: "Amount Mismatch > 10%"}
+  missing_grn: {type: filter, table: invoices, column: deviation_type, value: "Missing GRN"}
+
+  # GST / Tax
+  intrastate: {type: filter, sql: "companies.state_code = vendors.state_code", requires: [companies, vendors]}
+  interstate: {type: filter, sql: "companies.state_code != vendors.state_code", requires: [companies, vendors]}
+  maharashtra: {type: filter, sql: "state_code = '27'"}
+  karnataka: {type: filter, sql: "state_code = '29'"}
+  mumbai: {type: filter, table: companies, column: city, value: "Mumbai"}
+  bangalore: {type: filter, table: companies, column: city, value: "Bangalore"}
+
+  # Payment modes
+  neft: {type: filter, table: payments, column: payment_mode, value: "NEFT"}
+  rtgs: {type: filter, table: payments, column: payment_mode, value: "RTGS"}
+  upi: {type: filter, table: payments, column: payment_mode, value: "UPI"}
+  cheque: {type: filter, table: payments, column: payment_mode, value: "cheque"}
+
+  # Amounts in Indian numbering
+  lakh: {type: multiplier, value: 100000, unit: "INR"}
+  lakhs: {type: multiplier, value: 100000, unit: "INR"}
+  crore: {type: multiplier, value: 10000000, unit: "INR"}
+  crores: {type: multiplier, value: 10000000, unit: "INR"}
+  thousand: {type: multiplier, value: 1000, unit: "INR"}
+
+  # Rankings / aggregation direction
+  top: {type: order, direction: DESC}
+  bottom: {type: order, direction: ASC}
+  highest: {type: order, direction: DESC}
+  lowest: {type: order, direction: ASC}
+  most: {type: order, direction: DESC}
+  least: {type: order, direction: ASC}
+  largest: {type: order, direction: DESC}
+  smallest: {type: order, direction: ASC}
+
+# =============================================================================
+# TEMPORAL EXPRESSIONS
+# Map natural language time expressions → SQLite date functions
+# =============================================================================
+temporal:
+
+  # Current periods
+  today:
+    sql_condition: "DATE('now')"
+    description: "Current date"
+    type: point
+
+  this_week:
+    sql_start: "DATE('now', 'weekday 0', '-7 days')"
+    sql_end: "DATE('now')"
+    description: "Current week (Mon-Sun)"
+    type: range
+
+  this_month:
+    sql_start: "DATE('now', 'start of month')"
+    sql_end: "DATE('now', 'start of month', '+1 month', '-1 day')"
+    description: "Current calendar month"
+    type: range
+    filter_template: "{col} >= DATE('now', 'start of month') AND {col} <= DATE('now', 'start of month', '+1 month', '-1 day')"
+
+  this_quarter:
+    description: "Current fiscal quarter (Q1=Apr-Jun, Q2=Jul-Sep, Q3=Oct-Dec, Q4=Jan-Mar for Indian FY)"
+    type: range
+    note: "Indian FY quarters. Compute dynamically based on current month."
+    filter_template: |
+      {col} >= CASE
+        WHEN CAST(strftime('%m', DATE('now')) AS INT) BETWEEN 4 AND 6 THEN DATE(strftime('%Y', DATE('now')) || '-04-01')
+        WHEN CAST(strftime('%m', DATE('now')) AS INT) BETWEEN 7 AND 9 THEN DATE(strftime('%Y', DATE('now')) || '-07-01')
+        WHEN CAST(strftime('%m', DATE('now')) AS INT) BETWEEN 10 AND 12 THEN DATE(strftime('%Y', DATE('now')) || '-10-01')
+        ELSE DATE(strftime('%Y', DATE('now'), '-1 year') || '-01-01')
+      END
+
+  this_year:
+    sql_start: "DATE('now', 'start of year')"
+    sql_end: "DATE('now', 'start of year', '+1 year', '-1 day')"
+    description: "Current calendar year"
+    type: range
+    filter_template: "{col} >= DATE('now', 'start of year') AND {col} < DATE('now', 'start of year', '+1 year')"
+
+  this_fy:
+    description: "Current Indian fiscal year (April to March)"
+    type: range
+    filter_template: |
+      {col} >= CASE
+        WHEN CAST(strftime('%m', DATE('now')) AS INT) >= 4
+        THEN DATE(strftime('%Y', DATE('now')) || '-04-01')
+        ELSE DATE(strftime('%Y', DATE('now'), '-1 year') || '-04-01')
+      END AND {col} < CASE
+        WHEN CAST(strftime('%m', DATE('now')) AS INT) >= 4
+        THEN DATE(strftime('%Y', DATE('now'), '+1 year') || '-04-01')
+        ELSE DATE(strftime('%Y', DATE('now')) || '-04-01')
+      END
+
+  ytd:
+    sql_start: "DATE('now', 'start of year')"
+    sql_end: "DATE('now')"
+    description: "Year to date — from Jan 1 of current year to today"
+    type: range
+    filter_template: "{col} >= DATE('now', 'start of year') AND {col} <= DATE('now')"
+    synonyms: [year to date, since january, jan to now]
+
+  fytd:
+    description: "Fiscal year to date — from April 1 of current FY to today (Indian FY)"
+    type: range
+    filter_template: |
+      {col} >= CASE
+        WHEN CAST(strftime('%m', DATE('now')) AS INT) >= 4
+        THEN DATE(strftime('%Y', DATE('now')) || '-04-01')
+        ELSE DATE(strftime('%Y', DATE('now'), '-1 year') || '-04-01')
+      END AND {col} <= DATE('now')
+    synonyms: [fiscal year to date, fy ytd, financial year to date]
+
+  # Previous periods
+  last_month:
+    sql_start: "DATE('now', 'start of month', '-1 month')"
+    sql_end: "DATE('now', 'start of month', '-1 day')"
+    description: "Previous calendar month"
+    type: range
+    filter_template: "{col} >= DATE('now', 'start of month', '-1 month') AND {col} < DATE('now', 'start of month')"
+
+  last_quarter:
+    description: "Previous quarter (Indian fiscal quarters)"
+    type: range
+    note: "One quarter before current quarter"
+    filter_template: |
+      {col} >= CASE
+        WHEN CAST(strftime('%m', DATE('now')) AS INT) BETWEEN 4 AND 6 THEN DATE(strftime('%Y', DATE('now'), '-1 year') || '-01-01')
+        WHEN CAST(strftime('%m', DATE('now')) AS INT) BETWEEN 7 AND 9 THEN DATE(strftime('%Y', DATE('now')) || '-04-01')
+        WHEN CAST(strftime('%m', DATE('now')) AS INT) BETWEEN 10 AND 12 THEN DATE(strftime('%Y', DATE('now')) || '-07-01')
+        ELSE DATE(strftime('%Y', DATE('now')) || '-10-01')
+      END
+
+  last_year:
+    sql_start: "DATE('now', 'start of year', '-1 year')"
+    sql_end: "DATE('now', 'start of year', '-1 day')"
+    description: "Previous calendar year"
+    type: range
+    filter_template: "{col} >= DATE('now', 'start of year', '-1 year') AND {col} < DATE('now', 'start of year')"
+
+  last_7_days:
+    sql_start: "DATE('now', '-7 days')"
+    sql_end: "DATE('now')"
+    description: "Last 7 days rolling"
+    type: range
+    filter_template: "{col} >= DATE('now', '-7 days') AND {col} <= DATE('now')"
+    synonyms: [past week, last week, previous 7 days, past 7 days]
+
+  last_30_days:
+    sql_start: "DATE('now', '-30 days')"
+    sql_end: "DATE('now')"
+    description: "Last 30 days rolling"
+    type: range
+    filter_template: "{col} >= DATE('now', '-30 days') AND {col} <= DATE('now')"
+    synonyms: [past month, last 30 days, past 30 days]
+
+  last_90_days:
+    sql_start: "DATE('now', '-90 days')"
+    sql_end: "DATE('now')"
+    description: "Last 90 days / last quarter rolling"
+    type: range
+    filter_template: "{col} >= DATE('now', '-90 days') AND {col} <= DATE('now')"
+    synonyms: [last 3 months, past 3 months, past quarter]
+
+  last_6_months:
+    sql_start: "DATE('now', '-6 months')"
+    sql_end: "DATE('now')"
+    description: "Last 6 months rolling"
+    type: range
+    filter_template: "{col} >= DATE('now', '-6 months') AND {col} <= DATE('now')"
+    synonyms: [past 6 months, last half year]
+
+  last_12_months:
+    sql_start: "DATE('now', '-12 months')"
+    sql_end: "DATE('now')"
+    description: "Last 12 months rolling (trailing year)"
+    type: range
+    filter_template: "{col} >= DATE('now', '-12 months') AND {col} <= DATE('now')"
+    synonyms: [trailing twelve months, TTM, last year rolling, past year]
+
+  # Specific calendar expressions
+  april:
+    description: "April of the current or most recent year"
+    filter_template: "strftime('%m', {col}) = '04'"
+    type: month_filter
+
+  q1_fy:
+    description: "Q1 of Indian fiscal year (April to June)"
+    filter_template: "strftime('%m', {col}) IN ('04', '05', '06')"
+    type: quarter_filter
+    synonyms: [Q1, first quarter FY, april to june]
+
+  q2_fy:
+    description: "Q2 of Indian fiscal year (July to September)"
+    filter_template: "strftime('%m', {col}) IN ('07', '08', '09')"
+    type: quarter_filter
+    synonyms: [Q2, second quarter FY, july to september]
+
+  q3_fy:
+    description: "Q3 of Indian fiscal year (October to December)"
+    filter_template: "strftime('%m', {col}) IN ('10', '11', '12')"
+    type: quarter_filter
+    synonyms: [Q3, third quarter FY, october to december]
+
+  q4_fy:
+    description: "Q4 of Indian fiscal year (January to March)"
+    filter_template: "strftime('%m', {col}) IN ('01', '02', '03')"
+    type: quarter_filter
+    synonyms: [Q4, fourth quarter FY, january to march]
+
+# =============================================================================
+# AMBIGUITY RULES
+# When a query is ambiguous, use these rules to pick defaults or ask for clarification
+# =============================================================================
+ambiguity_rules:
+
+  top_vendors:
+    trigger_phrases: ["top vendors", "best vendors", "leading vendors"]
+    ambiguity: "Could mean: highest invoice value, most invoices, or best rating"
+    default_assumption: "Sort by SUM(invoices.grand_total) DESC — highest spend vendors"
+    clarification_question: "Do you mean top vendors by invoice value, number of invoices, or vendor rating?"
+    options:
+      by_value: "SUM(invoices.grand_total) DESC"
+      by_count: "COUNT(invoices.id) DESC"
+      by_rating: "vendors.rating ASC"  # A < B < C < D so ASC = best first
+
+  top_departments:
+    trigger_phrases: ["top departments", "highest spending departments", "biggest departments"]
+    ambiguity: "Could mean highest PO value, invoice amount, or budget utilization"
+    default_assumption: "Sort by SUM(purchase_orders.total_amount) DESC"
+    clarification_question: "Do you mean top departments by PO value, invoice amount, or budget?"
+
+  pending_invoices:
+    trigger_phrases: ["pending invoices", "pending bills", "pending payments"]
+    ambiguity: "Pending could mean awaiting approval (validated) or all non-paid invoices"
+    default_assumption: "status IN ('received', 'validated', 'approved', 'on_hold', 'partially_paid')"
+    clarification_question: "Do you mean invoices waiting for approval, or all invoices not yet paid?"
+
+  invoice_amount:
+    trigger_phrases: ["invoice amount", "bill amount", "invoice value"]
+    ambiguity: "Could refer to grand_total (with tax) or total_taxable_amount (without tax)"
+    default_assumption: "Use grand_total (inclusive of GST)"
+    clarification_question: "Do you want the amount including GST or the taxable amount before GST?"
+
+  recent:
+    trigger_phrases: ["recent", "latest", "new", "newest"]
+    ambiguity: "Recency could mean last 7 days, last 30 days, or last month"
+    default_assumption: "Last 30 days"
+    clarification_question: "What period do you consider 'recent'? Last 7 days, 30 days, or this month?"
+
+  overdue_vendors:
+    trigger_phrases: ["overdue vendors", "vendors with overdue", "delayed vendors"]
+    ambiguity: "Could mean vendors with overdue invoices, or vendors who are slow to resolve issues"
+    default_assumption: "Vendors who have invoices past their due_date and not yet paid"
+    sql_hint: "JOIN invoices ON vendors.id = invoices.vendor_id WHERE invoices.status NOT IN ('paid','rejected') AND invoices.due_date < DATE('now')"
+
+  large_invoices:
+    trigger_phrases: ["large invoices", "big invoices", "high value invoices"]
+    ambiguity: "Threshold for 'large' is not defined"
+    default_assumption: "Invoices above 10 lakhs (INR 10,00,000)"
+    default_threshold: 1000000
+    clarification_question: "What amount threshold defines a 'large' invoice? (e.g., above 1 lakh, 10 lakhs?)"
+
+  comparison:
+    trigger_phrases: ["compare", "vs", "versus", "difference between"]
+    ambiguity: "Comparisons may need explicit dimensions (vendor vs vendor, month vs month)"
+    default_assumption: "Group by the compared dimension and show side by side"
+    note: "Use CASE WHEN or GROUP BY to structure comparison output"
+
+# =============================================================================
+# JOIN PATHS
+# Pre-defined multi-hop join paths for complex queries
+# =============================================================================
+join_paths:
+
+  invoices_to_departments:
+    description: "Get department info from invoices (multi-hop via POs)"
+    path: "invoices → purchase_orders → departments"
+    sql: |
+      JOIN purchase_orders ON invoices.po_id = purchase_orders.id
+      JOIN departments ON purchase_orders.department_id = departments.id
+
+  invoices_to_products:
+    description: "Get product info from invoices via line items"
+    path: "invoices → invoice_line_items → products"
+    sql: |
+      JOIN invoice_line_items ON invoices.id = invoice_line_items.invoice_id
+      JOIN products ON invoice_line_items.product_id = products.id
+
+  po_to_grn_to_invoice:
+    description: "3-way match path: PO → GRN → Invoice"
+    path: "purchase_orders → grns → invoices"
+    sql: |
+      JOIN grns ON purchase_orders.id = grns.po_id
+      JOIN invoices ON purchase_orders.id = invoices.po_id
+
+  payments_to_vendor:
+    description: "Get vendor info from payments"
+    path: "payments → invoices → vendors"
+    sql: |
+      JOIN invoices ON payments.invoice_id = invoices.id
+      JOIN vendors ON invoices.vendor_id = vendors.id
+
+  grn_to_department:
+    description: "Get department from GRN"
+    path: "grns → purchase_orders → departments"
+    sql: |
+      JOIN purchase_orders ON grns.po_id = purchase_orders.id
+      JOIN departments ON purchase_orders.department_id = departments.id
+
+# =============================================================================
+# FORMATTING RULES
+# =============================================================================
+formatting:
+  currency: INR
+  number_system: indian  # Use lakh/crore formatting
+  decimal_places: 2
+  date_format: "%Y-%m-%d"
+  display_date_format: "%d %b %Y"
+
+  amount_labels:
+    - threshold: 10000000
+      label: "crore"
+      divisor: 10000000
+    - threshold: 100000
+      label: "lakh"
+      divisor: 100000
+    - threshold: 1000
+      label: "thousand"
+      divisor: 1000

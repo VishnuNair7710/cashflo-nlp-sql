@@ -1,0 +1,236 @@
+{
+  "description": "Sample NL questions for the Cashflo AP NLP-SQL engine. Organised by complexity level.",
+  "database": "cashflo_sample.db",
+  "total_questions": 25,
+  "categories": {
+    "simple": "Single table, no joins, basic filters",
+    "join": "2-3 table joins, standard aggregations",
+    "aggregation": "GROUP BY with HAVING, multiple aggregations",
+    "window": "Window functions, ranking, running totals",
+    "synonym": "Tests synonym/alias resolution",
+    "ambiguous": "Queries that trigger ambiguity rules",
+    "temporal": "Time-based filtering",
+    "indian_context": "India-specific (GST, lakh/crore, state codes)"
+  },
+  "questions": [
+    {
+      "id": 1,
+      "category": "simple",
+      "question": "How many invoices are there in total?",
+      "expected_tables": ["invoices"],
+      "expected_sql_pattern": "SELECT COUNT(*) FROM invoices",
+      "notes": "Baseline count query"
+    },
+    {
+      "id": 2,
+      "category": "simple",
+      "question": "List all vendors with an A rating",
+      "expected_tables": ["vendors"],
+      "expected_sql_pattern": "SELECT * FROM vendors WHERE rating = 'A'",
+      "notes": "Simple filter on enum column"
+    },
+    {
+      "id": 3,
+      "category": "simple",
+      "question": "Which invoices are currently on hold?",
+      "expected_tables": ["invoices"],
+      "expected_sql_pattern": "SELECT * FROM invoices WHERE status = 'on_hold'",
+      "notes": "Status filter"
+    },
+    {
+      "id": 4,
+      "category": "simple",
+      "question": "Show all purchase orders that were cancelled",
+      "expected_tables": ["purchase_orders"],
+      "expected_sql_pattern": "SELECT * FROM purchase_orders WHERE status = 'cancelled'",
+      "notes": "PO status filter"
+    },
+    {
+      "id": 5,
+      "category": "simple",
+      "question": "Which vendors are on the watchlist?",
+      "expected_tables": ["vendors"],
+      "expected_sql_pattern": "SELECT * FROM vendors WHERE is_watchlist = 1",
+      "notes": "Boolean flag filter"
+    },
+    {
+      "id": 6,
+      "category": "join",
+      "question": "Show total invoice amount for each vendor",
+      "expected_tables": ["invoices", "vendors"],
+      "expected_sql_pattern": "SELECT vendors.name, SUM(invoices.grand_total) FROM invoices JOIN vendors ON invoices.vendor_id = vendors.id GROUP BY vendors.id",
+      "notes": "Single join with aggregation"
+    },
+    {
+      "id": 7,
+      "category": "join",
+      "question": "What is the total PO value for each department?",
+      "expected_tables": ["purchase_orders", "departments"],
+      "expected_sql_pattern": "SELECT departments.name, SUM(purchase_orders.total_amount) FROM purchase_orders JOIN departments ON purchase_orders.department_id = departments.id GROUP BY departments.id",
+      "notes": "PO to department join"
+    },
+    {
+      "id": 8,
+      "category": "join",
+      "question": "List invoices along with the vendor name and their payment terms",
+      "expected_tables": ["invoices", "vendors"],
+      "expected_sql_pattern": "SELECT invoices.invoice_number, vendors.name, vendors.payment_terms_days FROM invoices JOIN vendors ON invoices.vendor_id = vendors.id",
+      "notes": "Descriptive join with vendor attributes"
+    },
+    {
+      "id": 9,
+      "category": "join",
+      "question": "Show all invoices that have a corresponding GRN confirmed",
+      "expected_tables": ["invoices", "purchase_orders", "grns"],
+      "expected_sql_pattern": "SELECT DISTINCT invoices.* FROM invoices JOIN purchase_orders ON invoices.po_id = purchase_orders.id JOIN grns ON grns.po_id = purchase_orders.id WHERE grns.status = 'confirmed'",
+      "notes": "Three-way match validation query"
+    },
+    {
+      "id": 10,
+      "category": "aggregation",
+      "question": "Which 5 vendors have received the most total payment amount?",
+      "expected_tables": ["payments", "invoices", "vendors"],
+      "expected_sql_pattern": "SELECT vendors.name, SUM(payments.amount) AS total_paid FROM payments JOIN invoices ON payments.invoice_id = invoices.id JOIN vendors ON invoices.vendor_id = vendors.id GROUP BY vendors.id ORDER BY total_paid DESC LIMIT 5",
+      "notes": "Top-N vendor ranking by payment"
+    },
+    {
+      "id": 11,
+      "category": "aggregation",
+      "question": "What is the invoice rejection rate per vendor?",
+      "expected_tables": ["invoices", "vendors"],
+      "expected_sql_pattern": "SELECT vendors.name, ROUND(100.0 * SUM(CASE WHEN invoices.status = 'rejected' THEN 1 ELSE 0 END) / COUNT(*), 2) AS rejection_rate FROM invoices JOIN vendors ON invoices.vendor_id = vendors.id GROUP BY vendors.id ORDER BY rejection_rate DESC",
+      "notes": "Conditional aggregation for rates"
+    },
+    {
+      "id": 12,
+      "category": "aggregation",
+      "question": "Show departments whose total approved PO value exceeds 10 lakhs",
+      "expected_tables": ["purchase_orders", "departments"],
+      "expected_sql_pattern": "SELECT departments.name, SUM(purchase_orders.total_amount) AS total FROM purchase_orders JOIN departments ON purchase_orders.department_id = departments.id WHERE purchase_orders.status = 'approved' GROUP BY departments.id HAVING total > 1000000",
+      "notes": "HAVING clause with Indian numbering (10 lakhs = 1000000)"
+    },
+    {
+      "id": 13,
+      "category": "aggregation",
+      "question": "How many invoices with deviations does each vendor have?",
+      "expected_tables": ["invoices", "vendors"],
+      "expected_sql_pattern": "SELECT vendors.name, COUNT(*) AS deviation_count FROM invoices JOIN vendors ON invoices.vendor_id = vendors.id WHERE invoices.deviation_type IS NOT NULL GROUP BY vendors.id ORDER BY deviation_count DESC",
+      "notes": "NULL check aggregation"
+    },
+    {
+      "id": 14,
+      "category": "window",
+      "question": "Rank vendors by total invoice value and show their rank",
+      "expected_tables": ["invoices", "vendors"],
+      "expected_sql_pattern": "SELECT vendors.name, SUM(invoices.grand_total) AS total_value, RANK() OVER (ORDER BY SUM(invoices.grand_total) DESC) AS rank FROM invoices JOIN vendors ON invoices.vendor_id = vendors.id GROUP BY vendors.id",
+      "notes": "Window function RANK()"
+    },
+    {
+      "id": 15,
+      "category": "window",
+      "question": "Show running total of payments made month by month",
+      "expected_tables": ["payments"],
+      "expected_sql_pattern": "SELECT strftime('%Y-%m', payment_date) AS month, SUM(amount) AS monthly_total, SUM(SUM(amount)) OVER (ORDER BY strftime('%Y-%m', payment_date)) AS running_total FROM payments GROUP BY month ORDER BY month",
+      "notes": "Running total using window SUM OVER"
+    },
+    {
+      "id": 16,
+      "category": "window",
+      "question": "For each vendor, show the percentage of their invoices that are paid vs total",
+      "expected_tables": ["invoices", "vendors"],
+      "expected_sql_pattern": "SELECT vendors.name, COUNT(*) FILTER (WHERE invoices.status = 'paid') * 100.0 / COUNT(*) AS paid_pct FROM invoices JOIN vendors ON invoices.vendor_id = vendors.id GROUP BY vendors.id",
+      "notes": "Ratio calculation using conditional count"
+    },
+    {
+      "id": 17,
+      "category": "synonym",
+      "question": "Show all unpaid bills from suppliers",
+      "expected_tables": ["invoices", "vendors"],
+      "synonym_mappings": {
+        "bills": "invoices",
+        "unpaid": "status NOT IN ('paid','rejected')",
+        "suppliers": "vendors"
+      },
+      "notes": "Tests synonym resolution: bills→invoices, unpaid→status filter, suppliers→vendors"
+    },
+    {
+      "id": 18,
+      "category": "synonym",
+      "question": "Total outstanding payables by seller for this fiscal year",
+      "expected_tables": ["invoices", "vendors"],
+      "synonym_mappings": {
+        "outstanding payables": "SUM(grand_total) WHERE status IN ('approved','validated','on_hold','received','partially_paid')",
+        "seller": "vendors",
+        "this fiscal year": "date range April to March"
+      },
+      "notes": "Metric synonym + table synonym + temporal"
+    },
+    {
+      "id": 19,
+      "category": "synonym",
+      "question": "List all settled transactions from the last 30 days",
+      "expected_tables": ["payments"],
+      "synonym_mappings": {
+        "settled": "invoices.status = 'paid'",
+        "transactions": "payments",
+        "last 30 days": "payment_date >= DATE('now', '-30 days')"
+      },
+      "notes": "Settlement synonym + temporal"
+    },
+    {
+      "id": 20,
+      "category": "temporal",
+      "question": "What is the total outstanding amount for invoices from last quarter?",
+      "expected_tables": ["invoices"],
+      "temporal_expressions": ["last_quarter"],
+      "expected_sql_pattern": "SELECT SUM(grand_total) FROM invoices WHERE status IN ('approved','validated','on_hold','received','partially_paid') AND invoice_date >= [last_quarter_start] AND invoice_date < [this_quarter_start]",
+      "notes": "Quarter-based temporal + metric"
+    },
+    {
+      "id": 21,
+      "category": "temporal",
+      "question": "Show month-by-month invoice count for this financial year",
+      "expected_tables": ["invoices"],
+      "temporal_expressions": ["this_fy"],
+      "expected_sql_pattern": "SELECT strftime('%Y-%m', invoice_date) AS month, COUNT(*) FROM invoices WHERE invoice_date >= [fy_start] GROUP BY month ORDER BY month",
+      "notes": "FY filter + monthly breakdown"
+    },
+    {
+      "id": 22,
+      "category": "temporal",
+      "question": "Which invoices are overdue as of today?",
+      "expected_tables": ["invoices", "vendors"],
+      "temporal_expressions": ["today"],
+      "expected_sql_pattern": "SELECT invoices.*, vendors.name FROM invoices JOIN vendors ON invoices.vendor_id = vendors.id WHERE invoices.status NOT IN ('paid','rejected') AND invoices.due_date < DATE('now')",
+      "notes": "Overdue calculation using today's date"
+    },
+    {
+      "id": 23,
+      "category": "ambiguous",
+      "question": "Show me the top vendors",
+      "expected_tables": ["invoices", "vendors"],
+      "ambiguity_rule": "top_vendors",
+      "default_assumption": "Top by invoice value (SUM grand_total DESC)",
+      "clarification_needed": "By invoice value, invoice count, or vendor rating?",
+      "notes": "Classic ambiguous ranking query — should trigger clarification or apply default"
+    },
+    {
+      "id": 24,
+      "category": "ambiguous",
+      "question": "What are the pending invoices?",
+      "expected_tables": ["invoices"],
+      "ambiguity_rule": "pending_invoices",
+      "default_assumption": "status IN ('received','validated','approved','on_hold','partially_paid')",
+      "clarification_needed": "Awaiting approval specifically, or all non-paid invoices?",
+      "notes": "Pending is ambiguous — could mean different status subsets"
+    },
+    {
+      "id": 25,
+      "category": "indian_context",
+      "question": "Show inter-state invoices where IGST is more than 1 lakh",
+      "expected_tables": ["invoice_line_items", "invoices", "vendors", "companies"],
+      "expected_sql_pattern": "SELECT invoices.invoice_number, SUM(invoice_line_items.igst) AS total_igst FROM invoice_line_items JOIN invoices ON invoice_line_items.invoice_id = invoices.id JOIN vendors ON invoices.vendor_id = vendors.id JOIN companies ON invoices.company_id = companies.id WHERE companies.state_code != vendors.state_code GROUP BY invoices.id HAVING total_igst > 100000",
+      "notes": "Inter-state (IGST) filter + 1 lakh = 100000 INR conversion"
+    }
+  ]
+}
